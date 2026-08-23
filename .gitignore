@@ -1,0 +1,5 @@
+/videur
+/dist/
+/data/
+.env
+*.db

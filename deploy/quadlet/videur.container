@@ -1,0 +1,24 @@
+# Le Videur — the bouncer under podman Quadlet (/etc/containers/systemd/videur.container)
+[Unit]
+Description=Le Videur — the bouncer
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/tomblancdev/videur:0.1.0
+ContainerName=videur
+Network=host
+Environment=VIDEUR_LISTEN=:8080
+Volume=/etc/videur:/etc/videur:ro,Z
+Volume=/srv/videur/data:/data:Z
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+LogDriver=journald
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target default.target

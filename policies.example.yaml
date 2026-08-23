@@ -1,0 +1,24 @@
+# policies.yaml — what each group may open, for how long, on which backends.
+# Data, admin-defined; lives with the lab that runs the bouncer. A request
+# outside every policy of the requester's groups goes to the approve bus
+# (a button on the admin's phone) or is denied — never silently widened.
+policies:
+  - group: players
+    targets:
+      - { alias: arcade_host, ports: [47984-47990/tcp, 47998-48000/udp], why: "Moonlight to the arcade relay" }
+    max_duration: 8h
+    max_extensions_per_day: 2
+    approval: none
+    backends: [opnsense:players_active, pve-ipset:arcade/players]
+  - group: admins
+    targets:
+      - { alias: any_lab, ports: any, why: "the admin's own temporary openings" }
+    max_duration: 24h
+    approval: none
+    backends: [opnsense:admins_active]
+  - group: contractors
+    targets:
+      - { alias: haos_host, ports: [22/tcp], why: "a contractor on the home automation box" }
+    max_duration: 2h
+    approval: ntfy              # every request rings the admin's phone
+    backends: [opnsense:contractors_active]
