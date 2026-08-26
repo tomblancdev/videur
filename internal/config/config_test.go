@@ -27,9 +27,9 @@ verifiers:
 gates:
   play:
     label: a door
-    target: 10.0.50.21/32
+    target: 203.0.113.21/32
     ports: ["47984/tcp", "47998-48000/udp"]
-    sources: [10.0.30.0/24]
+    sources: [198.51.100.0/25]
     max_duration: 8h
     max_extensions: 2
     sets:
@@ -60,19 +60,19 @@ func TestLoadsAGoodConfig(t *testing.T) {
 func TestNeverRefusesAMisdeclaredGate(t *testing.T) {
 	cases := []struct{ name, extra, want string }{
 		{"target in a forbidden range",
-			"never:\n  targets: [10.0.10.0/24]\n" + strings.Replace(base, "10.0.50.21/32", "10.0.10.11/32", 1),
+			"never:\n  targets: [192.0.2.0/24]\n" + strings.Replace(base, "203.0.113.21/32", "192.0.2.11/32", 1),
 			"never.targets"},
 		{"a forbidden port",
 			"never:\n  ports: [\"47984\"]\n" + base,
 			"never.ports"},
 		{"a forbidden source",
-			"never:\n  sources: [10.0.30.0/24]\n" + base,
+			"never:\n  sources: [198.51.100.0/25]\n" + base,
 			"never.sources"},
 		{"a forbidden port inside a range the gate opens",
 			"never:\n  ports: [\"47999/udp\"]\n" + base,
 			"never.ports"},
 		{"a source range broader than the width rule",
-			"never:\n  wider_sources_than: /25\n" + base,
+			"never:\n  wider_sources_than: /26\n" + base,
 			"wider_sources_than"},
 	}
 	for _, tc := range cases {
@@ -107,7 +107,7 @@ func TestRefusesNonsense(t *testing.T) {
 	for _, tc := range []struct{ name, cfg, want string }{
 		{"no gates at all", "backends:\n  a: { driver: mock }\n", "no gates"},
 		{"a gate with no sets", strings.Replace(base, "    sets:\n      - { backend: cluster, set: videur_play }", "    sets: []", 1), "no sets"},
-		{"a gate with no sources", strings.Replace(base, "    sources: [10.0.30.0/24]\n", "", 1), "no sources"},
+		{"a gate with no sources", strings.Replace(base, "    sources: [198.51.100.0/25]\n", "", 1), "no sources"},
 		{"a gate with no ceiling", strings.Replace(base, "    max_duration: 8h\n", "", 1), "max_duration"},
 		{"a set on an unknown backend", strings.Replace(base, "backend: cluster", "backend: nowhere", 1), "no backend named"},
 		{"a verifier that does not exist", strings.Replace(base, "    max_extensions: 2", "    require_binding: ghost", 1), "no verifier named"},
@@ -146,8 +146,8 @@ func TestPolicyCannotRaiseACeiling(t *testing.T) {
 }
 
 func TestParsePrefixTakesABareAddress(t *testing.T) {
-	p, err := ParsePrefix("10.0.0.5")
-	if err != nil || p.String() != "10.0.0.5/32" {
+	p, err := ParsePrefix("192.0.2.5")
+	if err != nil || p.String() != "192.0.2.5/32" {
 		t.Fatalf("%v %v", p, err)
 	}
 	if _, err := ParsePrefix("not-an-address"); err == nil {

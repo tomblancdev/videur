@@ -92,7 +92,7 @@ configuration.
 ```sh
 # open
 curl -sX POST https://videur.example/api/leases -H "Authorization: Bearer $TOKEN" \
-  -d '{"gate":"media_room","source":"192.168.30.50","mac":"aa:bb:cc:dd:ee:ff","duration":"2h","why":"film night"}'
+  -d '{"gate":"media_room","source":"198.51.100.50","mac":"00:00:5E:00:53:AA","duration":"2h","why":"film night"}'
 
 # extend · close · list
 curl -sX POST   .../api/leases/$ID/extend -H "Authorization: Bearer $TOKEN" -d '{"duration":"1h"}'
@@ -135,12 +135,17 @@ The whole engine — projection, expiry, revocation, refusals, restart,
 degraded backends — is exercised against mock drivers, so CI runs every one
 of those with no router and no hypervisor anywhere near it.
 
-**This repo carries no consumer's network.** Addresses, hostnames, domains,
-VLAN and group names, and the house word belong to whoever runs it; the only
-thing crossing between a deployment and this repo is a pinned image tag. CI
-enforces it with a grep that fails the build, and the mark ships carrying the
-product's name — a house word appears in it only because a config put it
-there.
+**This repo carries no environment.** Addresses, hostnames, domains, VLAN and
+group names, and the house word belong to whoever runs it; the only thing
+crossing between a deployment and this repo is a pinned image tag. The example
+and the tests use the reserves the RFCs set aside for documentation —
+`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` (RFC 5737),
+`00:00:5E:00:53:xx` (RFC 7042), `example.com` (RFC 2606) — so nothing here
+describes a network that could be anybody's. `sh tools/no-environment.sh`
+enforces it and CI runs it first; the check names no house of its own, because
+a denylist of somebody's hostnames would be that somebody's environment,
+published here. The mark ships carrying the product's name — a house word
+appears in it only because a config put it there.
 
 ## License
 

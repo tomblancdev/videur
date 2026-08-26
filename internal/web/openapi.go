@@ -34,7 +34,7 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 						"subject":    map[string]any{"type": "string"},
 						"opened_by":  map[string]any{"type": "string"},
 						"via":        map[string]any{"type": "string", "enum": []string{"token", "header", "dev"}},
-						"source":     map[string]any{"type": "string", "example": "10.0.0.42/32"},
+						"source":     map[string]any{"type": "string", "example": "192.0.2.42/32"},
 						"mac":        map[string]any{"type": "string"},
 						"why":        map[string]any{"type": "string"},
 						"opened":     map[string]any{"type": "string", "format": "date-time"},
@@ -64,7 +64,7 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 					"requestBody": body(map[string]any{
 						"gate":     map[string]any{"type": "string", "enum": gates},
 						"subject":  map[string]any{"type": "string", "description": "who the door is for; a client may only name itself"},
-						"source":   map[string]any{"type": "string", "example": "10.0.0.42"},
+						"source":   map[string]any{"type": "string", "example": "192.0.2.42"},
 						"mac":      map[string]any{"type": "string", "description": "required where the gate requires a binding"},
 						"duration": map[string]any{"type": "string", "example": "2h"},
 						"why":      map[string]any{"type": "string"},

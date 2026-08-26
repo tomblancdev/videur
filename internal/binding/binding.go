@@ -62,7 +62,7 @@ type Verifier interface {
 var ErrNotFound = errors.New("address not in the neighbour table")
 
 // Check applies the asymmetry above. It normalises the address first: a
-// caller may hold "10.0.0.5" or "10.0.0.5/32" for the same host, and a
+// caller may hold "192.0.2.5" or "192.0.2.5/32" for the same host, and a
 // verifier must not be asked the same question two different ways.
 func Check(ctx context.Context, v Verifier, addr, want string) (Result, string, error) {
 	got, iface, err := v.Lookup(ctx, Host(addr))
@@ -94,7 +94,7 @@ func Host(addr string) string {
 	return addr
 }
 
-// Normalise makes 38:E7:C0:40:FC:16, 38-e7-c0-40-fc-16 and 38e7.c040.fc16
+// Normalise makes 00:00:5E:00:53:16, 00-00-5e-00-53-16 and 0000.5e00.5316
 // the same string, because three vendors write the same address three ways.
 func Normalise(mac string) string {
 	var b strings.Builder

@@ -152,8 +152,8 @@ func (o *OPNsense) Del(ctx context.Context, set, addr string) error {
 
 // hostForm reduces a single-host prefix to a bare address.
 //
-// The alias utility REFUSES "10.0.0.5/32" with an HTTP 500 and
-// "Unexpected error, check log for details", while "10.0.0.5" is accepted —
+// The alias utility REFUSES "192.0.2.5/32" with an HTTP 500 and
+// "Unexpected error, check log for details", while "192.0.2.5" is accepted —
 // read live against a 26.7 router. A lease's source is normalised to a
 // prefix everywhere else in this program (so that two spellings of one host
 // cannot both be present), which means the store's own form is exactly the

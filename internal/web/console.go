@@ -138,8 +138,8 @@ a{color:var(--dim)}
   <form class="new" method="post" action="/open">
     <div><label for="gate">Gate</label>
       <select id="gate" name="gate">{{range .Gates}}<option value="{{.Name}}">{{.Name}}</option>{{end}}</select></div>
-    <div><label for="source">Source address</label><input id="source" name="source" placeholder="10.0.0.42" required></div>
-    <div><label for="mac">Hardware address</label><input id="mac" name="mac" placeholder="aa:bb:cc:dd:ee:ff"></div>
+    <div><label for="source">Source address</label><input id="source" name="source" placeholder="192.0.2.42" required></div>
+    <div><label for="mac">Hardware address</label><input id="mac" name="mac" placeholder="00:00:5E:00:53:AA"></div>
     <div><label for="subject">For</label><input id="subject" name="subject" placeholder="me"></div>
     <div><label for="duration">Duration</label><input id="duration" name="duration" placeholder="2h"></div>
     <div><label for="why">Why</label><input id="why" name="why" placeholder="a reason the log will keep"></div>

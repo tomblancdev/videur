@@ -8,35 +8,27 @@ permissions:
   contents: read
   packages: write
 jobs:
-  # This repo is a product anyone can run. The lab that happens to run it is
-  # a CONSUMER: its addresses, hostnames, domain, VLAN names, group names and
-  # house word live in its own repo, and the only thing crossing between them
-  # is a pinned image tag. Drivers for OPNsense, Proxmox or nft are not leaks —
-  # those are products anyone can own, and shipping them is what makes this
-  # usable. Somebody's house is.
+  # This repo is a product anyone can run. The deployment that happens to run
+  # it is a CONSUMER: its addresses, hostnames, domains, VLAN names, group
+  # names and house word live in its own repo, and the only thing crossing
+  # between them is a pinned tag. Drivers for OPNsense, Proxmox or nft are
+  # not leaks — those are products anyone can own, and shipping them is what
+  # makes this usable. Somebody's house is.
   #
-  # A convention nobody can forget is better than one everybody means to keep,
-  # so this is a gate rather than a habit.
-  no-lab:
+  # The check names no house. An earlier version of this job carried a
+  # denylist of one particular lab's node names and Wi-Fi SSIDs — publishing,
+  # in a public repo, the very strings it existed to keep out, in the one
+  # file it excluded itself from scanning. What it enforces instead is
+  # positive: every address, MAC and domain must be an RFC documentation
+  # reserve. The names live with whoever owns them.
+  no-environment:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: No consumer's network in the product
-        run: |
-          set -u
-          pattern='le-squat|lesquat|squat[-_ ]|[Ss]quat\b|10\.10\.[0-9]|infra1|apps1|muscle1|tomblanc\.fr|la[- ]zad|bidules|clodos|squatteurs'
-          if grep -rInE "$pattern" \
-               --exclude-dir=.git --exclude-dir=.github \
-               . ; then
-            echo
-            echo "^ the lab leaked into the product. Move it to the consumer's repo."
-            echo "  (drivers for real firewalls are fine; names, addresses and houses are not)"
-            exit 1
-          fi
-          echo "clean: no consumer's network in the product"
+      - run: sh tools/no-environment.sh
 
   go:
-    needs: [no-lab]
+    needs: [no-environment]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +39,7 @@ jobs:
       - run: go test ./...
       - run: CGO_ENABLED=0 go build -trimpath -o /tmp/videur ./cmd/videur
   image:
-    needs: [no-lab, go]
+    needs: [no-environment, go]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:

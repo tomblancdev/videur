@@ -29,16 +29,16 @@ backends:
 verifiers:
   arp: { driver: mock }
 never:
-  targets: [10.0.10.0/24]
-  sources: [10.0.10.0/24]
+  targets: [192.0.2.0/24]
+  sources: [192.0.2.0/24]
   ports: ["8006"]
   wider_sources_than: /24
 gates:
   play:
     label: Moonlight to the console
-    target: 10.0.50.21/32
+    target: 203.0.113.21/32
     ports: ["47984/tcp", "47998-48000/udp"]
-    sources: [10.0.30.0/24, 10.0.40.0/24]
+    sources: [198.51.100.0/25, 198.51.100.128/25]
     max_duration: 4h
     max_extensions: 1
     require_binding: arp
@@ -47,9 +47,9 @@ gates:
       - { backend: router,  set: play_active }
   plain:
     label: a gate with no binding
-    target: 10.0.50.22/32
+    target: 203.0.113.22/32
     ports: ["25565/tcp"]
-    sources: [10.0.30.0/24]
+    sources: [198.51.100.0/25]
     max_duration: 1h
     sets:
       - { backend: cluster, set: videur_plain }
@@ -101,7 +101,7 @@ func newRig(t *testing.T) *rig {
 	r.router = b.(*backend.Mock)
 	v, _ := eng.Verifier("arp")
 	r.arp = v.(*binding.Mock)
-	r.arp.Set("10.0.30.50", "aa:bb:cc:dd:ee:ff")
+	r.arp.Set("198.51.100.50", "00:00:5E:00:53:AA")
 	return r
 }
 
@@ -111,7 +111,7 @@ func (r *rig) open(t *testing.T, req Request) (store.Lease, error) {
 		req.Gate = "play"
 	}
 	if req.Source == "" {
-		req.Source = "10.0.30.50"
+		req.Source = "198.51.100.50"
 	}
 	if req.Groups == nil && req.Token == "" {
 		req.Groups = []string{"admins"}
@@ -123,7 +123,7 @@ func (r *rig) open(t *testing.T, req Request) (store.Lease, error) {
 		req.Subject = req.OpenedBy
 	}
 	if req.MAC == "" && r.cfg.Gates[req.Gate].Binding != "" {
-		req.MAC = "aa:bb:cc:dd:ee:ff"
+		req.MAC = "00:00:5E:00:53:AA"
 	}
 	return r.e.Open(context.Background(), req)
 }
@@ -151,8 +151,8 @@ func TestOpenProjectsToEverySet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want(t, addrs(r.clus.Contents("videur_play")), "10.0.30.50/32")
-	want(t, addrs(r.router.Contents("play_active")), "10.0.30.50/32")
+	want(t, addrs(r.clus.Contents("videur_play")), "198.51.100.50/32")
+	want(t, addrs(r.router.Contents("play_active")), "198.51.100.50/32")
 	// the backend that can carry one gets the expiry beside the address
 	if c := r.clus.Contents("videur_play")[0].Comment; !strings.Contains(c, "expires=") || !strings.Contains(c, l.ID) {
 		t.Fatalf("no expiry beside the address: %q", c)
@@ -171,7 +171,7 @@ func TestLeaseExpiresOnItsOwn(t *testing.T) {
 	}
 	r.advance(29 * time.Minute)
 	r.e.Reconcile(context.Background())
-	want(t, addrs(r.clus.Contents("videur_play")), "10.0.30.50/32")
+	want(t, addrs(r.clus.Contents("videur_play")), "198.51.100.50/32")
 
 	r.advance(2 * time.Minute)
 	p := r.e.Reconcile(context.Background())
@@ -188,12 +188,12 @@ func TestProjectionRemovesAnUnleasedEntry(t *testing.T) {
 	if _, err := r.open(t, Request{Duration: time.Hour}); err != nil {
 		t.Fatal(err)
 	}
-	r.clus.Plant("videur_play", backend.Entry{Addr: "10.0.30.99/32", Comment: "added by a person"})
+	r.clus.Plant("videur_play", backend.Entry{Addr: "198.51.100.99/32", Comment: "added by a person"})
 	r.router.Plant("play_active", backend.Entry{Addr: "203.0.113.7"})
 
 	r.e.Reconcile(context.Background())
-	want(t, addrs(r.clus.Contents("videur_play")), "10.0.30.50/32")
-	want(t, addrs(r.router.Contents("play_active")), "10.0.30.50/32")
+	want(t, addrs(r.clus.Contents("videur_play")), "198.51.100.50/32")
+	want(t, addrs(r.router.Contents("play_active")), "198.51.100.50/32")
 	if n := r.e.Metrics().Unleased; n != 2 {
 		t.Fatalf("unleased counted %d, want 2", n)
 	}
@@ -202,7 +202,7 @@ func TestProjectionRemovesAnUnleasedEntry(t *testing.T) {
 // 4. A set belonging to a gate nobody is using is EMPTIED, not skipped.
 func TestUnusedSetIsEmptied(t *testing.T) {
 	r := newRig(t)
-	r.clus.Plant("videur_plain", backend.Entry{Addr: "10.0.30.77/32"})
+	r.clus.Plant("videur_plain", backend.Entry{Addr: "198.51.100.77/32"})
 	r.e.Reconcile(context.Background())
 	want(t, addrs(r.clus.Contents("videur_plain")))
 }
@@ -214,12 +214,12 @@ func TestBindingContradictionRevokes(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the device goes quiet — unknown, and unknown changes nothing
-	r.arp.Forget("10.0.30.50")
+	r.arp.Forget("198.51.100.50")
 	r.e.Reconcile(context.Background())
-	want(t, addrs(r.clus.Contents("videur_play")), "10.0.30.50/32")
+	want(t, addrs(r.clus.Contents("videur_play")), "198.51.100.50/32")
 
 	// somebody else now answers for that address — that is a contradiction
-	r.arp.Set("10.0.30.50", "11:22:33:44:55:66")
+	r.arp.Set("198.51.100.50", "00:00:5E:00:53:11")
 	p := r.e.Reconcile(context.Background())
 	if p.Revoked != 1 {
 		t.Fatalf("revoked %d", p.Revoked)
@@ -238,12 +238,12 @@ func TestBrokenVerifierDoesNotRevoke(t *testing.T) {
 	if p.Revoked != 0 {
 		t.Fatalf("a failing verifier revoked %d leases", p.Revoked)
 	}
-	want(t, addrs(r.clus.Contents("videur_play")), "10.0.30.50/32")
+	want(t, addrs(r.clus.Contents("videur_play")), "198.51.100.50/32")
 }
 
 // 7. Every refusal — and in every case, nothing reaches a firewall.
 func TestRefusals(t *testing.T) {
-	const goodMAC = "aa:bb:cc:dd:ee:ff"
+	const goodMAC = "00:00:5E:00:53:AA"
 	cases := []struct {
 		name string
 		req  Request
@@ -251,15 +251,15 @@ func TestRefusals(t *testing.T) {
 	}{
 		{"a gate no policy grants", Request{Gate: "plain", Token: "panel", OpenedBy: "panel"}, "no policy grants"},
 		{"a gate that does not exist", Request{Gate: "ghost", MAC: goodMAC}, "no policy grants"},
-		{"a source outside the gate's sources", Request{Source: "10.0.99.5", MAC: goodMAC}, "outside the gate"},
-		{"a source the deny list forbids", Request{Source: "10.0.10.11", MAC: goodMAC}, "never.sources"},
-		{"a source broader than the width rule", Request{Source: "10.1.0.0/16", MAC: goodMAC}, "broader than"},
+		{"a source outside the gate's sources", Request{Source: "203.0.113.99", MAC: goodMAC}, "outside the gate"},
+		{"a source the deny list forbids", Request{Source: "192.0.2.11", MAC: goodMAC}, "never.sources"},
+		{"a source broader than the width rule", Request{Source: "198.51.100.0/16", MAC: goodMAC}, "broader than"},
 		{"longer than the ceiling", Request{Duration: 9 * time.Hour, MAC: goodMAC}, "exceeds the ceiling"},
 		{"longer than the TOKEN's lower ceiling", Request{Token: "panel", OpenedBy: "panel", Duration: time.Hour, MAC: goodMAC}, "exceeds the ceiling"},
 		{"no hardware address where the gate wants one", Request{}, "requires a hardware address"},
-		{"a device that does not hold that address", Request{MAC: "99:99:99:99:99:99"}, "does not hold"},
+		{"a device that does not hold that address", Request{MAC: "00:00:5E:00:53:99"}, "does not hold"},
 		{"not a hardware address at all", Request{MAC: "banana"}, "not a hardware address"},
-		{"not an address at all", Request{Source: "console.local", MAC: goodMAC}, "not an address"},
+		{"not an address at all", Request{Source: "console.example.com", MAC: goodMAC}, "not an address"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -291,7 +291,7 @@ func (r *rig) openRaw(req Request) (store.Lease, error) {
 		req.Gate = "play"
 	}
 	if req.Source == "" {
-		req.Source = "10.0.30.50"
+		req.Source = "198.51.100.50"
 	}
 	if req.Groups == nil && req.Token == "" {
 		req.Groups = []string{"admins"}
@@ -349,7 +349,7 @@ func TestRestartReappliesLiveLeases(t *testing.T) {
 	}
 	// ...and the first pass after start puts back exactly what is leased
 	r.e.Reconcile(context.Background())
-	want(t, addrs(r.clus.Contents("videur_play")), "10.0.30.50/32")
+	want(t, addrs(r.clus.Contents("videur_play")), "198.51.100.50/32")
 }
 
 //  10. A backend that cannot be reached is a DEGRADED bouncer, said out loud —

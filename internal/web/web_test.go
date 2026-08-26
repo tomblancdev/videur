@@ -28,9 +28,9 @@ backends:
 gates:
   play:
     label: a door
-    target: 10.0.50.21/32
+    target: 203.0.113.21/32
     ports: ["47984/tcp"]
-    sources: [10.0.30.0/24]
+    sources: [198.51.100.0/25]
     max_duration: 2h
     sets:
       - { backend: cluster, set: videur_play }
@@ -171,7 +171,7 @@ func TestHeadersFromAnUntrustedHopAreIgnored(t *testing.T) {
 func TestMachineClientOpensAndSeesOnlyItsOwn(t *testing.T) {
 	h, _ := rig(t)
 	code, body := call(t, h, "POST", "/api/leases",
-		`{"gate":"play","source":"10.0.30.50","duration":"1h","why":"a test"}`, client)
+		`{"gate":"play","source":"198.51.100.50","duration":"1h","why":"a test"}`, client)
 	if code != 201 {
 		t.Fatalf("open: %d %s", code, body)
 	}
@@ -185,16 +185,16 @@ func TestMachineClientOpensAndSeesOnlyItsOwn(t *testing.T) {
 
 	// an administrator opens one for somebody else
 	if code, body := call(t, h, "POST", "/api/leases",
-		`{"gate":"play","subject":"someone","source":"10.0.30.51","duration":"1h"}`, admin); code != 201 {
+		`{"gate":"play","subject":"someone","source":"198.51.100.51","duration":"1h"}`, admin); code != 201 {
 		t.Fatalf("admin open: %d %s", code, body)
 	}
 	// ...which the client must not see
 	_, body = call(t, h, "GET", "/api/leases", "", client)
-	if strings.Contains(body, "10.0.30.51") {
+	if strings.Contains(body, "198.51.100.51") {
 		t.Fatal("a client saw a lease it did not open")
 	}
 	_, body = call(t, h, "GET", "/api/leases", "", admin)
-	if !strings.Contains(body, "10.0.30.51") || !strings.Contains(body, "10.0.30.50") {
+	if !strings.Contains(body, "198.51.100.51") || !strings.Contains(body, "198.51.100.50") {
 		t.Fatal("an administrator did not see every lease")
 	}
 }
@@ -204,7 +204,7 @@ func TestMachineClientOpensAndSeesOnlyItsOwn(t *testing.T) {
 func TestClientCannotOpenForSomeoneElse(t *testing.T) {
 	h, _ := rig(t)
 	if code, _ := call(t, h, "POST", "/api/leases",
-		`{"gate":"play","subject":"tom","source":"10.0.30.50"}`, client); code != 403 {
+		`{"gate":"play","subject":"tom","source":"198.51.100.50"}`, client); code != 403 {
 		t.Fatalf("a client opened a lease for someone else: %d", code)
 	}
 }
@@ -250,7 +250,7 @@ func TestOpenAPIIsPublishedAndParses(t *testing.T) {
 func TestMetricsCarryTheNumbersThatMatter(t *testing.T) {
 	h, eng := rig(t)
 	if code, _ := call(t, h, "POST", "/api/leases",
-		`{"gate":"play","source":"10.0.30.50","duration":"1h"}`, client); code != 201 {
+		`{"gate":"play","source":"198.51.100.50","duration":"1h"}`, client); code != 201 {
 		t.Fatal("open failed")
 	}
 	eng.Reconcile(t.Context())
@@ -301,7 +301,7 @@ func TestRefusalAtTheEdgeIsStillCounted(t *testing.T) {
 	h, eng := rig(t)
 	before := eng.Metrics().Denied
 	if code, _ := call(t, h, "POST", "/api/leases",
-		`{"gate":"play","subject":"tom","source":"10.0.30.50"}`, client); code != 403 {
+		`{"gate":"play","subject":"tom","source":"198.51.100.50"}`, client); code != 403 {
 		t.Fatal("a client opened a lease for someone else")
 	}
 	if eng.Metrics().Denied != before+1 {

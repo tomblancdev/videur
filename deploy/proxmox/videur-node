@@ -128,8 +128,8 @@ cmd_purge() {
 
 # Over ssh the whole command arrives as ONE string and has to be split into
 # words; invoked locally the words are already words. Splitting BOTH paths
-# would let `add <set> "10.0.0.1 ; reboot" note` lose everything after the
-# first space and be accepted as `10.0.0.1` — not an injection (a shell does
+# would let `add <set> "192.0.2.1 ; reboot" note` lose everything after the
+# first space and be accepted as `192.0.2.1` — not an injection (a shell does
 # not re-parse words produced by expansion) but a silent truncation of the one
 # argument that must never be guessed at. Found by drilling this file under
 # dash before it went near a node.

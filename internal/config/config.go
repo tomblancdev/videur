@@ -465,7 +465,7 @@ func parsePrefixes(in []string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
-// ParsePrefix accepts "10.0.0.1" as well as "10.0.0.0/24": a bare address is
+// ParsePrefix accepts "192.0.2.1" as well as "192.0.2.0/24": a bare address is
 // the /32 a person means when they type it.
 func ParsePrefix(s string) (netip.Prefix, error) {
 	s = strings.TrimSpace(s)

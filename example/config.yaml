@@ -37,15 +37,17 @@ auth:
 # and again on the concrete address of every request.
 never:
   targets:                    # no gate may lead into these
-    - 192.168.10.0/24         # the management network
-    - 192.168.0.1/32          # the router itself
+    - 192.0.2.0/24            # the management network
+    - 203.0.113.1/32          # the firewall's own address inside the target
+                              # segment: the segment is fine, that host is not
   # A port-level deny is blunt: forbidding "22" here would also forbid the
   # perfectly reasonable build_box gate below. Reach for it only where a port
   # means one thing everywhere on your network — a hypervisor's API, say.
   ports: ["8006", "8007"]
   sources:                    # nothing here may ever be a subject
-    - 192.168.10.0/24
+    - 192.0.2.0/24
   wider_sources_than: /24     # and no gate may accept a range broader than this
+                              # (the lanes below are /25s, comfortably inside it)
 
 # --- where an address gets written -----------------------------------------
 # Drivers, configured — never assumed. A backend owns the CONTENTS of a set;
@@ -54,7 +56,7 @@ never:
 backends:
   router:
     driver: opnsense-alias
-    url: https://192.168.10.1
+    url: https://192.0.2.1
     # The API user needs exactly `page-diagnostics-tables` ("Diagnostics: PF
     # Table IP addresses") — which grants api/firewall/alias_util/* and
     # nothing else. NOT "Firewall: Alias: Edit", whose friendlier name hides
@@ -68,10 +70,10 @@ backends:
     timeout: 30s
     hosts:
       - node: node-a
-        addr: "192.168.10.11:22"
+        addr: "192.0.2.11:22"
         host_key: "ssh-ed25519 AAAAC3Nz...replace-me node-a"
       - node: node-b
-        addr: "192.168.10.12:22"
+        addr: "192.0.2.12:22"
         host_key: "ssh-ed25519 AAAAC3Nz...replace-me node-b"
 
 # --- how a device proves it is the device ----------------------------------
@@ -81,7 +83,7 @@ backends:
 verifiers:
   neighbours:
     driver: opnsense-arp
-    url: https://192.168.10.1
+    url: https://192.0.2.1
     credentials_file: /etc/videur/router.key
 
 # --- THE WHITELIST ---------------------------------------------------------
@@ -91,9 +93,9 @@ verifiers:
 gates:
   media_room:
     label: "Game streaming to the media box"
-    target: 192.168.50.21/32
+    target: 203.0.113.21/32
     ports: ["47984/tcp", "47989/tcp", "48010/tcp", "47998-48000/udp"]
-    sources: [192.168.30.0/24, 192.168.40.0/24]   # who may EVER come through
+    sources: [198.51.100.0/25, 198.51.100.128/25]   # who may EVER come through
     max_duration: 8h
     max_extensions: 2
     require_binding: neighbours
@@ -106,9 +108,9 @@ gates:
 
   build_box:
     label: "ssh to the build machine, for a visitor"
-    target: 192.168.50.30/32
+    target: 203.0.113.30/32
     ports: ["22/tcp"]
-    sources: [192.168.30.0/24]
+    sources: [198.51.100.0/25]
     max_duration: 2h
     sets:
       - { backend: cluster, set: videur_build }
