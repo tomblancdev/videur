@@ -97,10 +97,16 @@ func (o *OPNsense) call(ctx context.Context, method, path string, body any, out 
 		return err
 	}
 	if resp.StatusCode != http.StatusOK {
-		// 403 here almost always means the API user is missing
-		// page-diagnostics-tables — say so, rather than "403".
-		return fmt.Errorf("%s %s: http %d — the API user needs page-diagnostics-tables (alias_util): %s",
-			method, path, resp.StatusCode, strings.TrimSpace(string(raw)))
+		// A 403 here almost always means the API user is missing
+		// page-diagnostics-tables. Anything else is a different problem, and
+		// saying "you need a privilege" about a 500 sends the reader down
+		// the wrong path for a while — it did exactly that here.
+		hint := ""
+		if resp.StatusCode == http.StatusForbidden {
+			hint = " — the API user needs page-diagnostics-tables (alias_util)"
+		}
+		return fmt.Errorf("%s %s: http %d%s: %s",
+			method, path, resp.StatusCode, hint, strings.TrimSpace(string(raw)))
 	}
 	if out == nil {
 		return nil
@@ -144,9 +150,28 @@ func (o *OPNsense) Del(ctx context.Context, set, addr string) error {
 	return o.mutate(ctx, "delete", set, addr)
 }
 
+// hostForm reduces a single-host prefix to a bare address.
+//
+// The alias utility REFUSES "10.0.0.5/32" with an HTTP 500 and
+// "Unexpected error, check log for details", while "10.0.0.5" is accepted —
+// read live against a 26.7 router. A lease's source is normalised to a
+// prefix everywhere else in this program (so that two spellings of one host
+// cannot both be present), which means the store's own form is exactly the
+// one this API rejects. Real networks are sent as written.
+func hostForm(s string) string {
+	p, err := parse(s)
+	if err != nil {
+		return s
+	}
+	if p.Bits() == p.Addr().BitLen() {
+		return p.Addr().String()
+	}
+	return p.String()
+}
+
 func (o *OPNsense) mutate(ctx context.Context, verb, set, addr string) error {
 	var st aliasStatus
-	body := map[string]string{"address": addr}
+	body := map[string]string{"address": hostForm(addr)}
 	path := "/api/firewall/alias_util/" + verb + "/" + url.PathEscape(set)
 	if err := o.call(ctx, http.MethodPost, path, body, &st); err != nil {
 		return fmt.Errorf("%s: %s %s in %s: %w", o.name, verb, addr, set, err)
