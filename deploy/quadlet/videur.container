@@ -6,7 +6,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/tomblancdev/videur:0.2.0
+Image=ghcr.io/tomblancdev/videur:0.2.1
 PublishPort=8080:8080
 Volume=/etc/videur:/etc/videur:ro,Z
 Volume=/srv/videur/data:/data:Z

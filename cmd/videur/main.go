@@ -10,10 +10,13 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"sort"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -28,6 +31,36 @@ import (
 // set by -ldflags "-X main.version=..."
 var version = "dev"
 
+// describe prints the enforced shape of a valid config: the gates, their
+// ceilings, and — for each — whether anything could close it if this program
+// died. Read it in a converge's output and you have seen what will be true.
+func describe(cfg *config.Config, path string) error {
+	fmt.Printf("%s: valid — %d gate(s), %d backend(s), %d verifier(s), %d polic(ies)\n",
+		path, len(cfg.Gates), len(cfg.Backends), len(cfg.Verifiers), len(cfg.Policies))
+	names := make([]string, 0, len(cfg.Gates))
+	for n := range cfg.Gates {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		g := cfg.Gates[n]
+		deadman := "none declared"
+		for _, s := range g.Sets {
+			if cfg.Backends[s.Backend].CarriesExpiry() {
+				deadman = s.Backend + "/" + s.Set + " carries the expiry"
+				break
+			}
+		}
+		binding := "no binding required"
+		if g.Binding != "" {
+			binding = "binding via " + g.Binding
+		}
+		fmt.Printf("  %-20s -> %s %v\n      from %v, max %s, %s, backstop: %s\n",
+			n, g.Target, g.Ports, g.Sources, g.MaxDuration.D(), binding, deadman)
+	}
+	return nil
+}
+
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "videur")
 	slog.SetDefault(logger)
@@ -38,6 +71,14 @@ func main() {
 }
 
 func run(logger *slog.Logger) error {
+	// -check loads and validates a config, prints what it would enforce, and
+	// exits. It exists so that an operator's converge can refuse a bad gate
+	// BEFORE installing it, using this program's own rules rather than a
+	// reimplementation of them in whatever templating language rendered the
+	// file — the two would drift, and the one that drifts is the guardrail.
+	check := flag.Bool("check", false, "validate the config, print what it would enforce, and exit")
+	flag.Parse()
+
 	path := os.Getenv("VIDEUR_CONFIG")
 	if path == "" {
 		path = "/etc/videur/config.yaml"
@@ -48,6 +89,9 @@ func run(logger *slog.Logger) error {
 	cfg, err := config.Load(path)
 	if err != nil {
 		return err
+	}
+	if *check {
+		return describe(cfg, path)
 	}
 	if v := os.Getenv("VIDEUR_LISTEN"); v != "" {
 		cfg.Listen = v
