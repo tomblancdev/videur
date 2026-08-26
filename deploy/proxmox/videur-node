@@ -1,0 +1,153 @@
+#!/bin/sh
+# videur-node — the ONLY thing Le Videur's ssh key may run on a Proxmox node
+# (a forced command in the key's authorized_keys entry):
+#
+#   sets                       what this node will touch (names only)
+#   list  <set>                "<cidr>\t<comment>" per entry
+#   add   <set> <cidr> [text]  add an address, with the lease's note
+#   del   <set> <cidr>         remove an address
+#   flush <set>                empty a set
+#   purge                      drop every entry whose note says it has expired
+#
+# THE NODE HOLDS THE LIST; LE VIDEUR ONLY NAMES A SET. Every set name is
+# looked up in this node's own table (/etc/videur/sets.conf), so the bouncer
+# may write into the sets the operator listed and nothing else. Proxmox has
+# no permission that grants "this one ipset" — the narrowest API token that
+# can edit a cluster firewall can edit all of it — so the restriction lives
+# here instead, on the far side of the key.
+#
+# `purge` is the reason a Proxmox entry carries a comment. Run from a timer on
+# the node, it needs no credential, no network and no bouncer: an expired
+# lease's entry goes even if Le Videur is dead, wedged, or was killed with
+# doors open. It is the backstop, and it is meant to be drilled.
+#
+# Reference copy: github.com/tomblancdev/videur, deploy/proxmox/.
+set -eu
+
+CONF=${VIDEUR_SETS:-/etc/videur/sets.conf}
+TAG=videur-node
+
+deny() { logger -t "$TAG" "DENIED: $*" 2>/dev/null || true; echo "$TAG: refused: $*" >&2; exit 3; }
+
+# The table: one set name per line, '#' comments and blanks ignored.
+sets_list() {
+	[ -r "$CONF" ] || deny "no set table at $CONF"
+	sed -e 's/#.*//' -e 's/[[:space:]]//g' "$CONF" | grep -v '^$' || true
+}
+
+check_set() {
+	case "${1:-}" in
+		'' ) deny "missing set name" ;;
+		*[!A-Za-z0-9_-]* ) deny "bad set name: $1" ;;
+	esac
+	sets_list | grep -qx -- "$1" || deny "this node has no set named '$1'"
+}
+
+# An address is not an identifier, so it gets a real check rather than a
+# character class: anything that is not a plain IPv4/IPv6 address or CIDR is
+# refused before it reaches a command line.
+check_cidr() {
+	case "${1:-}" in
+		'' ) deny "missing address" ;;
+	esac
+	printf '%s\n' "$1" | grep -Eq \
+		'^([0-9]{1,3}(\.[0-9]{1,3}){3}(/([0-9]|[12][0-9]|3[0-2]))?|[0-9A-Fa-f:]+(/([0-9]{1,2}|1[01][0-9]|12[0-8]))?)$' \
+		|| deny "not an address: $1"
+}
+
+# A note crosses a shell; keep it to one harmless line.
+clean_note() {
+	printf '%s' "$*" | tr -c 'A-Za-z0-9=:+._ -' '.' | cut -c1-160
+}
+
+# JSON::PP is core perl, and perl is on every Proxmox node by construction —
+# python3 is not. </dev/null on every pvesh call: these run inside `while read`
+# loops, and a helper that inherits the loop's stdin eats the loop's input.
+cmd_list() {
+	check_set "$1"
+	pvesh get "/cluster/firewall/ipset/$1" --output-format json </dev/null 2>/dev/null |
+		perl -MJSON::PP -0777 -ne '
+			my $rows = eval { decode_json($_) } or exit 0;
+			for my $r (@$rows) {
+				printf "%s\t%s\n", $r->{cidr} // "", $r->{comment} // "";
+			}'
+}
+
+cmd_add() {
+	set_name=$1; cidr=$2; shift 2
+	check_set "$set_name"; check_cidr "$cidr"
+	note=$(clean_note "$@")
+	# Idempotent: adding an address that is already there must not fail a
+	# reconcile, and Proxmox refuses a duplicate.
+	if cmd_list "$set_name" | cut -f1 | grep -qx -- "$cidr"; then
+		pvesh delete "/cluster/firewall/ipset/$set_name/$cidr" </dev/null >/dev/null 2>&1 || true
+	fi
+	if [ -n "$note" ]; then
+		pvesh create "/cluster/firewall/ipset/$set_name" --cidr "$cidr" --comment "$note" </dev/null >/dev/null
+	else
+		pvesh create "/cluster/firewall/ipset/$set_name" --cidr "$cidr" </dev/null >/dev/null
+	fi
+	logger -t "$TAG" "add $set_name $cidr ${note:-}" 2>/dev/null || true
+}
+
+cmd_del() {
+	check_set "$1"; check_cidr "$2"
+	pvesh delete "/cluster/firewall/ipset/$1/$2" </dev/null >/dev/null 2>&1 || true
+	logger -t "$TAG" "del $1 $2" 2>/dev/null || true
+}
+
+cmd_flush() {
+	check_set "$1"
+	cmd_list "$1" | cut -f1 | while read -r c; do
+		[ -n "$c" ] || continue
+		pvesh delete "/cluster/firewall/ipset/$1/$c" </dev/null >/dev/null 2>&1 || true
+	done
+	logger -t "$TAG" "flush $1" 2>/dev/null || true
+}
+
+# purge reads the expiry out of each entry's own comment. Nothing is asked of
+# Le Videur, and an entry with no readable expiry is LEFT ALONE: this is a
+# backstop for expired leases, not a cleaner for things it does not understand.
+cmd_purge() {
+	now=$(date -u +%s)
+	for s in $(sets_list); do
+		cmd_list "$s" | while read -r line; do
+			cidr=${line%%	*}
+			note=${line#*	}
+			[ -n "$cidr" ] || continue
+			exp=$(printf '%s\n' "$note" | sed -n 's/.*expires=\([0-9TZ:+-]*\).*/\1/p')
+			[ -n "$exp" ] || continue
+			when=$(date -u -d "$exp" +%s 2>/dev/null) || continue
+			[ "$when" -lt "$now" ] || continue
+			pvesh delete "/cluster/firewall/ipset/$s/$cidr" </dev/null >/dev/null 2>&1 || true
+			logger -t "$TAG" "purged $s $cidr (expired $exp)" 2>/dev/null || true
+			echo "purged $s $cidr (expired $exp)"
+		done
+	done
+}
+
+# Over ssh the whole command arrives as ONE string and has to be split into
+# words; invoked locally the words are already words. Splitting BOTH paths
+# would let `add <set> "10.0.0.1 ; reboot" note` lose everything after the
+# first space and be accepted as `10.0.0.1` — not an injection (a shell does
+# not re-parse words produced by expansion) but a silent truncation of the one
+# argument that must never be guessed at. Found by drilling this file under
+# dash before it went near a node.
+if [ -n "${SSH_ORIGINAL_COMMAND:-}" ]; then
+	# shellcheck disable=SC2086 # the split is the point
+	set -- $SSH_ORIGINAL_COMMAND
+fi
+verb=${1:-}
+case "$verb" in
+	sets)  sets_list ;;
+	list)  cmd_list "${2:-}" ;;
+	add)
+		[ $# -ge 3 ] || deny "add needs a set and an address"
+		_set=$2; _cidr=$3; shift 3
+		cmd_add "$_set" "$_cidr" "$@"
+		;;
+	del)   cmd_del "${2:-}" "${3:-}" ;;
+	flush) cmd_flush "${2:-}" ;;
+	purge) cmd_purge ;;
+	*) echo "$TAG: sets | list <set> | add <set> <cidr> [note] | del <set> <cidr> | flush <set> | purge" >&2; exit 3 ;;
+esac

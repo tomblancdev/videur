@@ -1,0 +1,4 @@
+# name:role:secret — one automation per line. Mounted, never baked, never
+# logged. The NAME is what the audit records; the secret is what it holds.
+panel:client:replace-with-32-random-characters
+helpdesk:client:replace-with-32-random-characters

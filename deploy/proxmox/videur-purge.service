@@ -1,0 +1,7 @@
+[Unit]
+Description=Purge expired Le Videur entries from the cluster firewall
+ConditionPathExists=/etc/videur/sets.conf
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/videur-node purge

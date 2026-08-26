@@ -1,24 +1,25 @@
-# Le Videur — the bouncer under podman Quadlet (/etc/containers/systemd/videur.container)
+# Reference unit. The image is one static binary on `scratch`; everything it
+# is told is mounted read-only, and the only thing it writes is /data.
 [Unit]
-Description=Le Videur — the bouncer
+Description=Le Videur — time-boxed, audited firewall openings
 After=network-online.target
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/tomblancdev/videur:0.1.0
-ContainerName=videur
-Network=host
-Environment=VIDEUR_LISTEN=:8080
+Image=ghcr.io/tomblancdev/videur:0.2.0
+PublishPort=8080:8080
 Volume=/etc/videur:/etc/videur:ro,Z
 Volume=/srv/videur/data:/data:Z
-ReadOnly=true
+Environment=VIDEUR_CONFIG=/etc/videur/config.yaml
+Environment=VIDEUR_DATA_DIR=/data
 NoNewPrivileges=true
-DropCapability=ALL
-LogDriver=journald
+ReadOnly=true
+User=65532
+Group=65532
 
 [Service]
-Restart=on-failure
-TimeoutStartSec=120
+Restart=always
+RestartSec=5
 
 [Install]
-WantedBy=multi-user.target default.target
+WantedBy=multi-user.target

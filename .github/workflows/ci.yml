@@ -8,17 +8,46 @@ permissions:
   contents: read
   packages: write
 jobs:
+  # This repo is a product anyone can run. The lab that happens to run it is
+  # a CONSUMER: its addresses, hostnames, domain, VLAN names, group names and
+  # house word live in its own repo, and the only thing crossing between them
+  # is a pinned image tag. Drivers for OPNsense, Proxmox or nft are not leaks —
+  # those are products anyone can own, and shipping them is what makes this
+  # usable. Somebody's house is.
+  #
+  # A convention nobody can forget is better than one everybody means to keep,
+  # so this is a gate rather than a habit.
+  no-lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No consumer's network in the product
+        run: |
+          set -u
+          pattern='le-squat|lesquat|squat[-_ ]|[Ss]quat\b|10\.10\.[0-9]|infra1|apps1|muscle1|tomblanc\.fr|la[- ]zad|bidules|clodos|squatteurs'
+          if grep -rInE "$pattern" \
+               --exclude-dir=.git --exclude-dir=.github \
+               . ; then
+            echo
+            echo "^ the lab leaked into the product. Move it to the consumer's repo."
+            echo "  (drivers for real firewalls are fine; names, addresses and houses are not)"
+            exit 1
+          fi
+          echo "clean: no consumer's network in the product"
+
   go:
+    needs: [no-lab]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: { go-version-file: go.mod }
+      - run: gofmt -l . | tee /tmp/fmt && test ! -s /tmp/fmt
       - run: go vet ./...
       - run: go test ./...
       - run: CGO_ENABLED=0 go build -trimpath -o /tmp/videur ./cmd/videur
   image:
-    needs: [go]
+    needs: [no-lab, go]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:

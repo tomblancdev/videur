@@ -1,0 +1,126 @@
+# Le Videur — a complete example. Every name here is invented; the product
+# ships no knowledge of any particular network, and this file is the whole of
+# what it is told.
+#
+# Read it top to bottom: what the bouncer is, who may talk to it, what may
+# NEVER be opened, where an address gets written, how a device proves itself,
+# the gates (the whitelist), and who may open which.
+
+listen: ":8080"
+data_dir: /data
+timezone: Europe/Paris
+reconcile_interval: 30s
+
+# The house word shown on the console and in the mark. Yours, not ours.
+house: "Acme"
+
+# --- who may talk to it ----------------------------------------------------
+# People arrive through a reverse proxy doing forward-auth; their identity is
+# believed ONLY from the proxies listed here. Machines carry bearer tokens,
+# one per automation, so the audit names which one asked and one can be
+# revoked on its own.
+auth:
+  # List every address the proxy can arrive as, IPv6 included: a proxy on the
+  # same host often reaches you as ::1 rather than 127.0.0.1, and an identity
+  # header from an unlisted hop is ignored — correctly, and confusingly.
+  trusted_proxies: [192.0.2.10]
+  user_header: Remote-User
+  groups_header: Remote-Groups
+  admin_groups: [admins]
+  tokens_file: /etc/videur/tokens      # "name:role:secret" per line, role = admin|client
+
+# --- what may NEVER be opened ----------------------------------------------
+# This is not a defence against a client — a client cannot express anything
+# but a gate name. It is the guardrail on the gate list itself: the typo that
+# aims a door at the management network while every other ceiling works
+# perfectly, just around the wrong door. It is checked when the config loads,
+# and again on the concrete address of every request.
+never:
+  targets:                    # no gate may lead into these
+    - 192.168.10.0/24         # the management network
+    - 192.168.0.1/32          # the router itself
+  # A port-level deny is blunt: forbidding "22" here would also forbid the
+  # perfectly reasonable build_box gate below. Reach for it only where a port
+  # means one thing everywhere on your network — a hypervisor's API, say.
+  ports: ["8006", "8007"]
+  sources:                    # nothing here may ever be a subject
+    - 192.168.10.0/24
+  wider_sources_than: /24     # and no gate may accept a range broader than this
+
+# --- where an address gets written -----------------------------------------
+# Drivers, configured — never assumed. A backend owns the CONTENTS of a set;
+# creating the alias or the ipset is your own converge, and a driver that
+# cannot find its set fails loudly rather than inventing one.
+backends:
+  router:
+    driver: opnsense-alias
+    url: https://192.168.10.1
+    credentials_file: /etc/videur/router.key   # one line, "key:secret"
+    insecure_skip_verify: true                 # a firewall's own certificate
+  cluster:
+    driver: pve-ipset
+    user: root
+    key_file: /etc/videur/node_ed25519
+    timeout: 30s
+    hosts:
+      - node: node-a
+        addr: "192.168.10.11:22"
+        host_key: "ssh-ed25519 AAAAC3Nz...replace-me node-a"
+      - node: node-b
+        addr: "192.168.10.12:22"
+        host_key: "ssh-ed25519 AAAAC3Nz...replace-me node-b"
+
+# --- how a device proves it is the device ----------------------------------
+# A firewall cannot match a client's hardware address once the packet has
+# been routed, so the binding is a claim re-checked on every pass instead of
+# a rule. A contradiction closes the lease; silence does not.
+verifiers:
+  neighbours:
+    driver: opnsense-arp
+    url: https://192.168.10.1
+    credentials_file: /etc/videur/router.key
+
+# --- THE WHITELIST ---------------------------------------------------------
+# A gate is a door that may be opened. A client names one of these and nothing
+# else: never a host, never a port, never a CIDR. Whatever is not here cannot
+# be asked for.
+gates:
+  media_room:
+    label: "Game streaming to the media box"
+    target: 192.168.50.21/32
+    ports: ["47984/tcp", "47989/tcp", "48010/tcp", "47998-48000/udp"]
+    sources: [192.168.30.0/24, 192.168.40.0/24]   # who may EVER come through
+    max_duration: 8h
+    max_extensions: 2
+    require_binding: neighbours
+    sets:
+      # The path crosses two firewalls, so the gate names both. It opens only
+      # when every layer allows it — which is also why one layer that can
+      # close itself is enough to close the path.
+      - { backend: cluster, set: videur_media }
+      - { backend: router,  set: media_active }
+
+  build_box:
+    label: "ssh to the build machine, for a visitor"
+    target: 192.168.50.30/32
+    ports: ["22/tcp"]
+    sources: [192.168.30.0/24]
+    max_duration: 2h
+    sets:
+      - { backend: cluster, set: videur_build }
+    # Every gate must name at least one backend that can keep an expiry beside
+    # the address, so that an operator's own timer closes it even if the
+    # bouncer is dead. Say `deadman: none` to accept a gate that has no such
+    # backstop — on purpose, in writing.
+
+# --- who may open which ----------------------------------------------------
+# A policy may LOWER a gate's ceiling. It can never raise it.
+policies:
+  - groups: [admins]
+    gates: [media_room, build_box]
+  - tokens: [panel]                # the automation that fronts the media box
+    gates: [media_room]
+    max_duration: 4h
+  - tokens: [helpdesk]
+    gates: [build_box]
+    max_duration: 30m

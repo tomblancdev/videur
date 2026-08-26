@@ -1,0 +1,15 @@
+# The backstop, and the only one that still works when the bouncer is dead:
+# every entry Le Videur writes into a Proxmox ipset carries its own expiry, so
+# this timer needs no credential, no network and nothing to ask.
+#
+# Drill it: open a lease, kill the bouncer, watch the door close here.
+[Unit]
+Description=Purge expired Le Videur entries from the cluster firewall
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
