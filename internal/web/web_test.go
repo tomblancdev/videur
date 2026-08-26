@@ -294,3 +294,17 @@ func TestHouseWordComesFromConfig(t *testing.T) {
 		t.Fatal("the configured house word never reached the mark")
 	}
 }
+
+// A refusal decided before the engine is still a refusal: it must be counted
+// and audited, or a client probing at what it may not do leaves no trace.
+func TestRefusalAtTheEdgeIsStillCounted(t *testing.T) {
+	h, eng := rig(t)
+	before := eng.Metrics().Denied
+	if code, _ := call(t, h, "POST", "/api/leases",
+		`{"gate":"play","subject":"tom","source":"10.0.30.50"}`, client); code != 403 {
+		t.Fatal("a client opened a lease for someone else")
+	}
+	if eng.Metrics().Denied != before+1 {
+		t.Fatal("the refusal was not counted")
+	}
+}

@@ -109,7 +109,7 @@ of trusting it.
 ```sh
 podman run --rm -p 8080:8080 \
   -v ./example/config.yaml:/etc/videur/config.yaml:ro -v videur-data:/data \
-  ghcr.io/tomblancdev/videur:0.2.2
+  ghcr.io/tomblancdev/videur:0.2.3
 ```
 
 `scratch` + one binary, uid 65532, read-only root, `/data` the only writable

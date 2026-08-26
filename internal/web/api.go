@@ -134,6 +134,8 @@ func (s *Server) apiOpen(w http.ResponseWriter, r *http.Request) {
 	// A client may only open leases in its own name. Naming somebody else is
 	// an administrator's act, because the audit says who the door is for.
 	if !id.IsAdmin() && subject != id.User {
+		s.eng.Refuse(strings.TrimSpace(req.Gate), subject, strings.TrimSpace(req.Source),
+			id.User, id.Via, "a client tried to open a lease in another subject's name")
 		writeErr(w, http.StatusForbidden, "only an administrator opens a lease for someone else")
 		return
 	}

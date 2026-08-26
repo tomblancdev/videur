@@ -551,6 +551,16 @@ func (e *Engine) Close(ctx context.Context, id, by, reason string) (store.Lease,
 	return l, nil
 }
 
+// Refuse records a refusal decided OUTSIDE the engine — the HTTP layer turning
+// something away before a Request is ever built. Without it such a refusal is
+// invisible: not in videur_leases_denied_total, not in the audit trail, and so
+// a client probing at what it may not do leaves no trace at all. Found by
+// drilling the refusals against the live bouncer (7 counted out of 8).
+func (e *Engine) Refuse(gate, subject, source, by, via, reason string) {
+	e.Denied()
+	e.audit(Request{Gate: gate, Subject: subject, Source: source, OpenedBy: by, Via: via}, reason)
+}
+
 // audit writes a refusal to the durable log as well as the structured one:
 // what was turned away is as much a part of the trail as what was let in.
 func (e *Engine) audit(r Request, reason string) {
