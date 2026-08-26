@@ -98,8 +98,9 @@ func (o *OPNsense) call(ctx context.Context, method, path string, body any, out 
 	}
 	if resp.StatusCode != http.StatusOK {
 		// 403 here almost always means the API user is missing
-		// page-firewall-alias-edit — say so, rather than "403".
-		return fmt.Errorf("%s %s: http %d: %s", method, path, resp.StatusCode, strings.TrimSpace(string(raw)))
+		// page-diagnostics-tables — say so, rather than "403".
+		return fmt.Errorf("%s %s: http %d — the API user needs page-diagnostics-tables (alias_util): %s",
+			method, path, resp.StatusCode, strings.TrimSpace(string(raw)))
 	}
 	if out == nil {
 		return nil

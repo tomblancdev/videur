@@ -17,7 +17,11 @@ import (
 //
 // The privilege this needs is `page-diagnostics-arptable`, which matches
 // `api/diagnostics/interface/get_arp*` and `search_arp*` — reads, and only
-// reads. The DHCP lease table would answer a similar question, but its
+// reads. Note the spelling: OPNsense also answers the camelCase `getArp`,
+// but the ACL matches only the snake_case form, so a correctly-scoped
+// credential gets a 403 from the alias and a working answer from the other
+// one. Read live 2026-08-26 rather than assumed; the difference is a
+// forbidden that looks exactly like a missing privilege. The DHCP lease table would answer a similar question, but its
 // privilege also grants write access to the DHCP service, and a lease says
 // what was handed out while the neighbour table says what is actually
 // answering. The weaker credential is also the stronger claim.
@@ -61,7 +65,7 @@ type arpRow struct {
 
 // Lookup finds the address in the neighbour table.
 func (o *OPNsenseARP) Lookup(ctx context.Context, addr string) (string, string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.base+"/api/diagnostics/interface/getArp", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.base+"/api/diagnostics/interface/get_arp", nil)
 	if err != nil {
 		return "", "", err
 	}
@@ -76,7 +80,8 @@ func (o *OPNsenseARP) Lookup(ctx context.Context, addr string) (string, string, 
 		return "", "", err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("%s: arp table: http %d: %s", o.name, resp.StatusCode, strings.TrimSpace(string(raw)))
+		return "", "", fmt.Errorf("%s: arp table (get_arp): http %d — the API user needs page-diagnostics-arptable: %s",
+			o.name, resp.StatusCode, strings.TrimSpace(string(raw)))
 	}
 	var rows []arpRow
 	if err := json.Unmarshal(raw, &rows); err != nil {

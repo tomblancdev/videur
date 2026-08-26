@@ -55,6 +55,10 @@ backends:
   router:
     driver: opnsense-alias
     url: https://192.168.10.1
+    # The API user needs exactly `page-diagnostics-tables` ("Diagnostics: PF
+    # Table IP addresses") — which grants api/firewall/alias_util/* and
+    # nothing else. NOT "Firewall: Alias: Edit", whose friendlier name hides
+    # the whole alias CRUD. Add `page-diagnostics-arptable` for the verifier.
     credentials_file: /etc/videur/router.key   # one line, "key:secret"
     insecure_skip_verify: true                 # a firewall's own certificate
   cluster:

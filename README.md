@@ -51,9 +51,13 @@ it, so one self-closing layer closes the path. A gate that names no such
 backend is refused at load unless it says `deadman: none` on purpose.
 
 **The credentials cannot express more than the job.** The OPNsense user needs
-one privilege, `page-firewall-alias-edit`, which matches `alias_util` and
-nothing else: it can change what is inside an alias and cannot create one,
-delete one, redefine one, or touch a rule. Proxmox has no permission that
+one privilege — and the obvious-looking one is the wrong one. *"Firewall:
+Alias: Edit"* (`page-firewall-alias-edit`) grants the whole alias CRUD. The
+one to use is **`page-diagnostics-tables`** — *"Diagnostics: PF Table IP
+addresses"* — which matches `api/firewall/alias_util/*` and nothing else: it
+can change what is inside an alias and cannot create one, delete one, redefine
+one, or touch a rule. Add `page-diagnostics-arptable` if a gate uses
+`require_binding`. Proxmox has no permission that
 grants "this one ipset" — the narrowest token that can edit a cluster
 firewall can edit all of it — so the restriction lives on the far side of the
 key instead: a forced command, and a table on each node naming the sets it
@@ -105,7 +109,7 @@ of trusting it.
 ```sh
 podman run --rm -p 8080:8080 \
   -v ./example/config.yaml:/etc/videur/config.yaml:ro -v videur-data:/data \
-  ghcr.io/tomblancdev/videur:0.2.1
+  ghcr.io/tomblancdev/videur:0.2.2
 ```
 
 `scratch` + one binary, uid 65532, read-only root, `/data` the only writable
