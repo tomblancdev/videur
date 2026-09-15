@@ -71,6 +71,7 @@ func (s *Server) apiGates(w http.ResponseWriter, r *http.Request) {
 		MaxDuration string   `json:"max_duration"`
 		MaxExtends  int      `json:"max_extensions"`
 		Binding     string   `json:"require_binding,omitempty"`
+		Public      bool     `json:"public,omitempty"`
 	}
 	allowed := s.cfg.GatesFor(id.Groups, id.Token)
 	out := []gateOut{}
@@ -79,7 +80,7 @@ func (s *Server) apiGates(w http.ResponseWriter, r *http.Request) {
 		out = append(out, gateOut{
 			Name: name, Label: g.Label, Target: g.Target, Ports: g.Ports,
 			Sources: g.Sources, MaxDuration: max.String(), MaxExtends: g.MaxExtends,
-			Binding: g.Binding,
+			Binding: g.Binding, Public: g.Public,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"gates": out})

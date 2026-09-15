@@ -88,6 +88,39 @@ func TestNeverRefusesAMisdeclaredGate(t *testing.T) {
 	}
 }
 
+// A public gate is exempt from the width rule on its sources, and from
+// nothing else: the range rules, the ports and the target still hold, and a
+// hardware binding is refused because a MAC means nothing across the internet.
+func TestPublicGateLiftsTheWidthRuleAndNothingElse(t *testing.T) {
+	street := strings.Replace(base, "sources: [198.51.100.0/25]", "sources: [198.51.100.0/24]\n    public: true", 1)
+	withWidth := "never:\n  wider_sources_than: /25\n  sources: [192.0.2.0/24]\n" + street
+	if _, err := load(t, withWidth); err != nil {
+		t.Fatalf("a public gate was refused by the width rule: %v", err)
+	}
+	// the same sources without `public` are refused, as ever
+	private := strings.Replace(withWidth, "\n    public: true", "", 1)
+	if _, err := load(t, private); err == nil || !strings.Contains(err.Error(), "wider_sources_than") {
+		t.Fatalf("the width rule no longer holds for a gate that is not public: %v", err)
+	}
+	for _, tc := range []struct{ name, cfg, want string }{
+		{"a public source overlapping never.sources",
+			"never:\n  sources: [198.51.100.128/25]\n" + street, "never.sources"},
+		{"a public gate aimed at a forbidden target",
+			"never:\n  targets: [203.0.113.0/24]\n" + street, "never.targets"},
+		{"a public gate opening a forbidden port",
+			"never:\n  ports: [\"47984\"]\n" + street, "never.ports"},
+		{"a public gate that wants a hardware binding",
+			strings.Replace(street, "max_extensions: 2", "max_extensions: 2\n    require_binding: arp", 1), "hardware binding"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := load(t, tc.cfg)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
 // A gate whose every backend forgets an expiry has no backstop: nothing would
 // close it if the bouncer died. That has to be a decision, not an oversight.
 func TestGateWithoutADeadmanIsRefused(t *testing.T) {

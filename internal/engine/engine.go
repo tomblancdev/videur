@@ -431,6 +431,13 @@ func (e *Engine) Open(ctx context.Context, r Request) (store.Lease, error) {
 		e.audit(r, err.Error())
 		return store.Lease{}, &ErrDenied{Reason: err.Error()}
 	}
+	// A public gate opens exactly one address. Its sources are the width of
+	// the internet, so a request for a range would be a range of strangers.
+	if g.Public && src.Bits() != src.Addr().BitLen() {
+		e.Denied()
+		e.audit(r, "a public gate opens one address, not a range")
+		return store.Lease{}, &ErrDenied{Reason: "a public gate opens one address, not a range"}
+	}
 	if !withinAny(src, g.Sources) {
 		e.Denied()
 		e.audit(r, "source outside the gate's allowed sources")

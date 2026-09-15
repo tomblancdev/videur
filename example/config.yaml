@@ -119,13 +119,31 @@ gates:
     # bouncer is dead. Say `deadman: none` to accept a gate that has no such
     # backstop — on purpose, in writing.
 
+  visitor_play:
+    label: "Game streaming to the media box, for a visitor on the internet"
+    target: 203.0.113.21/32
+    ports: ["47984/tcp", "47989/tcp", "48010/tcp", "47998-48000/udp"]
+    # Real sources are the internet minus what `never.sources` forbids,
+    # written out as blocks far wider than the width rule allows - which is
+    # what `public` is for (documentation space stands in for them here). It
+    # lifts that one rule and nothing else: the overlap rules still hold, a
+    # lease opens exactly one address, and no hardware binding is possible
+    # (a MAC means nothing across the internet).
+    sources: [198.51.100.0/24, 203.0.113.0/24]
+    public: true
+    max_duration: 4h
+    max_extensions: 1
+    sets:
+      - { backend: cluster, set: videur_visitors }
+      - { backend: router,  set: visitors_active }
+
 # --- who may open which ----------------------------------------------------
 # A policy may LOWER a gate's ceiling. It can never raise it.
 policies:
   - groups: [admins]
     gates: [media_room, build_box]
   - tokens: [panel]                # the automation that fronts the media box
-    gates: [media_room]
+    gates: [media_room, visitor_play]
     max_duration: 4h
   - tokens: [helpdesk]
     gates: [build_box]

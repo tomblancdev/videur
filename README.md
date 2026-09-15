@@ -71,6 +71,17 @@ open and on every pass. The asymmetry is deliberate: a **contradiction**
 does not, because a device that has gone quiet for a few minutes has not done
 anything wrong, and its lease expires on its own anyway.
 
+**A public gate is a declared exception to one rule, not a looser gate.**
+`never.wider_sources_than` bounds how broad a gate's sources may be, and a
+door for visitors on the internet cannot meet it: its sources are the whole
+address space the operator did not forbid. `public: true` exempts that gate's
+`sources` from the width rule **and from nothing else** — the range rules
+still refuse any overlap with `never.sources` (so a private or management
+address stays unaskable, if the operator listed it), the target and the ports
+are checked as ever, the ceiling holds, and **a lease on a public gate opens
+exactly one address**: a request for a range is refused. `require_binding` is
+refused on it at load, because a MAC means nothing across the internet.
+
 ## The two objects
 
 A **gate** — what may be opened, declared by an administrator: the target,

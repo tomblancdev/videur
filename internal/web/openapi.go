@@ -51,7 +51,7 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 		"paths": map[string]any{
 			"/api/gates": map[string]any{"get": map[string]any{
 				"summary":     "The gates this caller may open — the whitelist as it sees it",
-				"description": "A gate carries the target, the ports, the sources a subject may ever come from, and the ceiling. Nothing outside this list can be asked for.",
+				"description": "A gate carries the target, the ports, the sources a subject may ever come from, and the ceiling. Nothing outside this list can be asked for. `public: true` marks a gate for visitors on the internet: a lease on it opens exactly one address, and it takes no hardware address.",
 				"responses":   ok200("the caller's gates")}},
 			"/api/leases": map[string]any{
 				"get": map[string]any{

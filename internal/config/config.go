@@ -72,6 +72,8 @@ type Never struct {
 	// statement about width, and listing 0.0.0.0/0 under Sources would
 	// overlap every gate ever declared and refuse the lot.
 	WiderThan string `yaml:"wider_sources_than"`
+	// A gate that declares `public: true` is exempt from WiderThan, and from
+	// nothing else in this list (see Gate.Public).
 }
 
 // Backend is one place an address gets written. The driver name selects the
@@ -126,6 +128,16 @@ type Gate struct {
 	Binding     string    `yaml:"require_binding"` // verifier name, or empty
 	Deadman     string    `yaml:"deadman"`         // required (default) | none
 	Sets        []GateSet `yaml:"sets"`
+
+	// Public declares a gate whose subjects come from the internet. It
+	// exempts the gate's `sources` from never.wider_sources_than — the one
+	// rule a street door cannot meet, since its sources are the whole address
+	// space the operator did not forbid — and nothing else: the range rules
+	// still refuse any overlap with never.sources, the target and the ports
+	// are still checked, and a lease on it still opens exactly one address.
+	// A hardware binding is refused on it: a MAC means nothing across the
+	// internet, so a verifier would only ever say "absent".
+	Public bool `yaml:"public"`
 
 	name string // filled at load, for error messages
 }
@@ -236,7 +248,7 @@ func (c *Config) Validate() error {
 		if err != nil {
 			return fmt.Errorf("gate %q: ports: %w", name, err)
 		}
-		if err := never.check(name, target, srcs, ports); err != nil {
+		if err := never.check(name, target, srcs, ports, g.Public); err != nil {
 			return err
 		}
 		for _, s := range g.Sets {
@@ -246,6 +258,10 @@ func (c *Config) Validate() error {
 			if !reSet.MatchString(s.Set) {
 				return fmt.Errorf("gate %q: set %q must be [A-Za-z][A-Za-z0-9_-]*", name, s.Set)
 			}
+		}
+		if g.Public && g.Binding != "" {
+			return fmt.Errorf("gate %q: a public gate cannot require a hardware binding — "+
+				"a MAC means nothing across the internet", name)
 		}
 		if g.Binding != "" {
 			if _, ok := c.Verifiers[g.Binding]; !ok {
@@ -404,8 +420,9 @@ func (n Never) parse() (parsedNever, error) {
 
 // check refuses a gate that touches the deny list. It errs on the side of
 // refusing: any OVERLAP with a forbidden range counts, not just containment,
-// so a gate cannot creep past by being declared one bit wider.
-func (n parsedNever) check(gate string, target netip.Prefix, sources []netip.Prefix, ports []portRange) error {
+// so a gate cannot creep past by being declared one bit wider. A public gate
+// is exempt from the width rule on its sources, and from nothing else.
+func (n parsedNever) check(gate string, target netip.Prefix, sources []netip.Prefix, ports []portRange, public bool) error {
 	for _, bad := range n.targets {
 		if overlaps(target, bad) {
 			return fmt.Errorf("gate %q: target %s is forbidden by never.targets (%s)", gate, target, bad)
@@ -417,7 +434,7 @@ func (n parsedNever) check(gate string, target netip.Prefix, sources []netip.Pre
 				return fmt.Errorf("gate %q: source %s is forbidden by never.sources (%s)", gate, s, bad)
 			}
 		}
-		if n.widerBits > 0 && s.Bits() < n.widerBits {
+		if !public && n.widerBits > 0 && s.Bits() < n.widerBits {
 			return fmt.Errorf("gate %q: source %s is broader than never.wider_sources_than (/%d)",
 				gate, s, n.widerBits)
 		}

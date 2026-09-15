@@ -45,6 +45,15 @@ gates:
     sets:
       - { backend: cluster, set: videur_play }
       - { backend: router,  set: play_active }
+  street:
+    label: a public gate - subjects from the internet, one address each
+    target: 203.0.113.21/32
+    ports: ["47984/tcp"]
+    sources: [198.51.100.0/24, 203.0.113.0/24]
+    public: true
+    max_duration: 2h
+    sets:
+      - { backend: cluster, set: videur_street }
   plain:
     label: a gate with no binding
     target: 203.0.113.22/32
@@ -55,7 +64,7 @@ gates:
       - { backend: cluster, set: videur_plain }
 policies:
   - groups: [admins]
-    gates: [play, plain]
+    gates: [play, plain, street]
   - tokens: [panel]
     gates: [play]
     max_duration: 30m
@@ -282,6 +291,29 @@ func TestRefusals(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A public gate: one address from the internet opens; a range of the
+// internet does not, even one narrower than the width rule; a private
+// address is still outside its sources.
+func TestPublicGateOpensOneAddress(t *testing.T) {
+	r := newRig(t)
+	if _, err := r.openRaw(Request{Gate: "street", Source: "127.0.0.9"}); err == nil ||
+		!strings.Contains(err.Error(), "outside the gate") {
+		t.Fatalf("an address outside the street's sources: %v", err)
+	}
+	if _, err := r.openRaw(Request{Gate: "street", Source: "198.51.100.128/26"}); err == nil ||
+		!strings.Contains(err.Error(), "one address") {
+		t.Fatalf("a range on a public gate: %v", err)
+	}
+	if _, err := r.openRaw(Request{Gate: "street", Source: "192.0.2.11"}); err == nil ||
+		!strings.Contains(err.Error(), "never.sources") {
+		t.Fatalf("the deny list on a public gate: %v", err)
+	}
+	if _, err := r.openRaw(Request{Gate: "street", Source: "198.51.100.9", Duration: time.Hour}); err != nil {
+		t.Fatalf("one public address was refused: %v", err)
+	}
+	want(t, addrs(r.clus.Contents("videur_street")), "198.51.100.9/32")
 }
 
 // openRaw fills in everything EXCEPT the hardware address, so a test can
